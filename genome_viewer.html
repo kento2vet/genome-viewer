@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ゲノム検査ビューア</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/dist/tabler-icons.min.css">
+<style>
+  :root {
+    --bg-page: #F8FAFC;
+    --bg-card: #FFFFFF;
+    --bg-secondary: #F1F5F9;
+    --border-tertiary: rgba(15, 23, 42, 0.08);
+    --border-secondary: rgba(15, 23, 42, 0.15);
+    --text-primary: #0F172A;
+    --text-secondary: #64748B;
+    --accent: #0EA5E9;
+    --accent-dark: #0284C7;
+    --danger: #EF4444;
+    --good: #22C55E;
+    --warn-bg: #FEF3C7;
+    --warn-text: #92400E;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+    background: var(--bg-page);
+    color: var(--text-primary);
+    min-height: 100vh;
+  }
+  #app { min-height: 100vh; }
+  .header {
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-tertiary);
+    padding: 14px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px;
+    position: sticky; top: 0; z-index: 10;
+  }
+  .header h1 {
+    font-size: 17px; font-weight: 600; color: var(--text-primary);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .header h1 i { color: var(--accent); font-size: 20px; }
+  .tabs { display: flex; gap: 4px; background: var(--bg-secondary); border-radius: var(--radius-md); padding: 3px; }
+  .tab {
+    padding: 7px 18px; font-size: 13px; border: none; background: transparent;
+    border-radius: 6px; cursor: pointer; color: var(--text-secondary); transition: all .15s;
+  }
+  .tab.active { background: var(--bg-card); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .import-btn {
+    padding: 8px 16px; font-size: 13px; background: var(--accent); color: #fff;
+    border: none; border-radius: var(--radius-md); cursor: pointer;
+    display: flex; align-items: center; gap: 6px; font-weight: 500;
+  }
+  .import-btn:hover { background: var(--accent-dark); }
+  .section { padding: 24px; max-width: 1000px; margin: 0 auto; }
+  .drop-zone {
+    border: 2px dashed var(--border-secondary); border-radius: var(--radius-lg);
+    padding: 70px 20px; text-align: center; cursor: pointer; transition: border-color .2s;
+    background: var(--bg-card);
+  }
+  .drop-zone:hover { border-color: var(--accent); }
+  .drop-zone .icon { font-size: 46px; color: var(--accent); }
+  .drop-zone .main { font-size: 17px; font-weight: 600; color: var(--text-primary); margin-top: 14px; }
+  .drop-zone .sub { color: var(--text-secondary); font-size: 14px; margin-top: 6px; }
+  .drop-zone .hint { margin-top: 10px; font-size: 12px; color: var(--text-secondary); }
+  .chart-controls { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .ctl-label { font-size: 12px; color: var(--text-secondary); }
+  .trait-btn {
+    padding: 6px 14px; font-size: 12px; border: 1px solid var(--border-secondary);
+    border-radius: 20px; background: var(--bg-card); cursor: pointer; color: var(--text-secondary);
+    font-weight: 500; white-space: nowrap;
+  }
+  .trait-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .trait-select {
+    font-size: 13px; padding: 7px 12px; border-radius: var(--radius-md);
+    border: 1px solid var(--border-secondary); background: var(--bg-card); color: var(--text-primary);
+  }
+  .chart-wrap { background: var(--bg-card); border-radius: var(--radius-lg); border: 1px solid var(--border-tertiary); padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  canvas { display: block; }
+  .index-panel { background: var(--bg-card); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .index-panel h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 10px; }
+  .checkbox-row { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  .cb-label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+  .cb-label input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+  .sort-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .sort-row label { font-size: 13px; color: var(--text-secondary); }
+  .sort-row select {
+    font-size: 13px; padding: 6px 10px; border-radius: var(--radius-md); border: 1px solid var(--border-secondary);
+    background: var(--bg-card); color: var(--text-primary);
+  }
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .animal-card {
+    background: var(--bg-card); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg);
+    padding: 16px; cursor: pointer; transition: border-color .15s, box-shadow .15s;
+  }
+  .animal-card:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(14,165,233,.12); }
+  .card-ear { font-size: 23px; font-weight: 700; color: var(--text-primary); margin-bottom: 2px; }
+  .card-dob { font-size: 11px; color: var(--text-secondary); margin-bottom: 10px; }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+  .badge-good { background: #DCFCE7; color: #15803D; }
+  .badge-bad { background: #FEE2E2; color: #B91C1C; }
+  .badge-mid { background: #F1F5F9; color: #475569; }
+  .badge-carrier { background: var(--warn-bg); color: var(--warn-text); font-size: 10px; padding: 2px 8px; margin: 0 3px 3px 0; font-weight: 600; }
+  .card-rank { font-size: 11px; color: var(--text-secondary); margin-bottom: 8px; }
+  .card-scores { font-size: 11px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 6px; }
+  .card-carriers { margin-top: 4px; }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex;
+    align-items: center; justify-content: center; z-index: 999; padding: 16px;
+  }
+  .modal {
+    background: var(--bg-card); border-radius: var(--radius-lg); border: 1px solid var(--border-tertiary);
+    width: 100%; max-width: 600px; max-height: 85vh; overflow-y: auto; padding: 24px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.15);
+  }
+  .modal-header { margin-bottom: 18px; }
+  .modal-header h2 { font-size: 24px; font-weight: 700; color: var(--text-primary); }
+  .modal-meta { font-size: 13px; color: var(--text-secondary); margin-top: 5px; }
+  .modal-section { margin: 20px 0; }
+  .modal-section h3 { font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border-tertiary); }
+  .genetic-section { margin: 16px 0; padding: 14px; background: var(--bg-secondary); border-radius: var(--radius-md); }
+  .genetic-section h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 10px; border: none; padding: 0; }
+  .genetic-empty { font-size: 12px; color: var(--text-secondary); }
+  .close-btn {
+    width: 100%; padding: 10px; font-size: 14px; border: 1px solid var(--border-secondary);
+    background: transparent; border-radius: var(--radius-md); cursor: pointer; color: var(--text-secondary);
+    margin-top: 18px; font-weight: 500;
+  }
+  .close-btn:hover { background: var(--bg-secondary); }
+  .mapping-panel { background: var(--bg-card); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04); max-height: 70vh; overflow-y: auto; }
+  .mapping-panel h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; color: var(--text-primary); display: flex; align-items: center; gap: 6px; }
+  .mapping-panel .hint { font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
+  .map-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 13px; }
+  .map-row label { width: 150px; color: var(--text-secondary); flex-shrink: 0; }
+  .map-row select {
+    flex: 1; font-size: 13px; padding: 6px 10px; border-radius: var(--radius-md);
+    border: 1px solid var(--border-secondary); background: var(--bg-card); color: var(--text-primary);
+  }
+  .confirm-btn {
+    margin-top: 14px; padding: 8px 20px; font-size: 13px; background: var(--accent);
+    color: #fff; border: none; border-radius: var(--radius-md); cursor: pointer; font-weight: 500;
+  }
+  .confirm-btn:hover { background: var(--accent-dark); }
+  .empty-trait-note { font-size: 12px; color: var(--text-secondary); padding: 10px 0; }
+  @media (max-width: 600px) {
+    .header { padding: 12px 16px; }
+    .header h1 { font-size: 15px; }
+    .section { padding: 16px; }
+    .card-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    .map-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .map-row label { width: auto; }
+    .map-row select { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="header">
+    <h1><i class="ti ti-dna" aria-hidden="true"></i> ゲノム検査ビューア</h1>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <div class="tabs" id="mainTabs">
+        <button class="tab active" onclick="switchView('scatter')">群全体</button>
+        <button class="tab" onclick="switchView('list')">個体一覧</button>
+      </div>
+      <button class="import-btn" onclick="document.getElementById('fileInput').click()">
+        <i class="ti ti-upload" aria-hidden="true"></i> インポート
+      </button>
+      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(this)">
+    </div>
+  </div>
+  <div class="section" id="mainContent"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+/* =====================================================================
+   形質定義（ゲノム説明.xlsx の内容に基づく）
+   ===================================================================== */
+
+// 動物ID・生年月日（必須メタ列）
+const META_CANDIDATES = {
+  id:  ['動物ID','個体識別番号','animal_id','ID','id'],
+  dob: ['生年月日','誕生日','birthdate','birth_date','DOB']
+};
+
+// 総合指数（群全体ビューのY軸切替＆個体一覧の総合指数候補すべて）
+const INDEX_TRAITS = [
+  { code: 'NM$',  jp: 'ネットメリット' },
+  { code: 'CM$',  jp: 'チーズメリット' },
+  { code: 'FM$',  jp: 'フルーイッドメリット' },
+  { code: 'TPI',  jp: 'TPI' },
+  { code: 'PL',   jp: '生産寿命' },
+  { code: 'CA$',  jp: '分娩能力' },
+  { code: 'UDC',  jp: '乳器総合指数' },
+  { code: 'FLC',  jp: '肢蹄総合指数' },
+  { code: 'FLS',  jp: '肢蹄得点' },
+  { code: 'GM$',  jp: 'グレイジングメリット' },
+  { code: 'FE',   jp: '飼料効率' },
+  { code: 'FI',   jp: '繁殖指数' },
+  { code: 'DWP$', jp: 'DWP' },
+  { code: 'WT$',  jp: 'ウェルネス形質指数' },
+  { code: 'LIV',  jp: '雌牛生存能力' },
+  { code: 'CW$',  jp: '子牛指数' }
+];
+
+// 個体一覧「総合指数」計算に使う主要形質候補（最大3つ選択）
+const PRIMARY_INDEX_TRAITS = ['NM$', 'DWP$', 'PL', 'TPI'];
+
+// 体型形質
+const BODY_TRAITS = [
+  { code: 'BDC', jp: '体の深さ(BDC)' },
+  { code: '高さ', jp: '体高' },
+  { code: 'SR',  jp: '強さ' },
+  { code: 'BD',  jp: '体の深さ' },
+  { code: 'DF',  jp: '乳用性(肋)' },
+  { code: 'RA',  jp: '尻の角度' },
+  { code: 'RW',  jp: '尻の幅' },
+  { code: 'LS',  jp: '後肢側望' },
+  { code: 'LR',  jp: '後肢後望' },
+  { code: 'FA',  jp: '蹄の角度' }
+];
+
+// 乳器形質
+const UDDER_TRAITS = [
+  { code: 'FU', jp: '前乳房の付着' },
+  { code: 'UH', jp: '後乳房の高さ' },
+  { code: 'UW', jp: '高乳房の幅' },
+  { code: 'UC', jp: '懸垂靭帯' },
+  { code: 'UD', jp: '乳房の深さ' },
+  { code: 'FT', jp: '前乳頭の配置' },
+  { code: 'RT', jp: '後乳頭の配置' },
+  { code: 'TL', jp: '乳頭の長さ' }
+];
+
+// 産乳形質（unit: 目盛幅, base: 基準値）
+const MILK_TRAITS = [
+  { code: '乳量',          jp: '乳量',   unit: 500,  base: 0 },
+  { code: 'FAT',           jp: '脂肪量', unit: 30,   base: 0 },
+  { code: 'PROT',          jp: '蛋白量', unit: 20,   base: 0 },
+  { code: 'FAT %',         jp: '脂肪率', unit: 0.1,  base: 0 },
+  { code: 'PROT％',        jp: '蛋白率', unit: 0.05, base: 0 },
+  { code: 'SCS',           jp: '体細胞数', unit: 0.2, base: 3 },
+  { code: 'Milking Speed', jp: '搾乳速度', unit: 0.5, base: 7 }
+];
+
+// 疾病（罹患リスク関連の相対指数：高いほど良好＝罹患しにくい）
+// Z系: unit=5, base=100　／　Z系以外（CDCB系）: unit=1, base=0
+const DISEASE_TRAITS = [
+  { code: 'Z_MAST',        jp: '乳房炎(Z)',     unit: 5, base: 100 },
+  { code: 'Z_LAME',        jp: '跛行(Z)',       unit: 5, base: 100 },
+  { code: 'Z_METR',        jp: '子宮炎(Z)',     unit: 5, base: 100 },
+  { code: 'Z_RETP',        jp: '後産停滞(Z)',   unit: 5, base: 100 },
+  { code: 'Z_KETO',        jp: 'ケトーシス(Z)', unit: 5, base: 100 },
+  { code: 'Z_DA',          jp: '第4胃変位(Z)',  unit: 5, base: 100 },
+  { code: 'Z_Calf_LIV',    jp: '子牛生存(Z)',   unit: 5, base: 100 },
+  { code: 'Z_Calf_Scours', jp: '子牛下痢(Z)',   unit: 5, base: 100 },
+  { code: 'Z_Calf_Resp',   jp: '子牛呼吸器(Z)', unit: 5, base: 100 },
+  { code: 'CDCB_MAST',     jp: '乳房炎',       unit: 1, base: 0 },
+  { code: 'CDCB_MET',      jp: '子宮内膜炎',   unit: 1, base: 0 },
+  { code: 'CDCB_RP',       jp: '後産停滞',     unit: 1, base: 0 },
+  { code: 'CDCB_KET',      jp: 'ケトーシス',   unit: 1, base: 0 },
+  { code: 'CDCB_DA',       jp: '第4胃変位',    unit: 1, base: 0 },
+  { code: 'Z_MFV',         jp: '乳熱(Z)',       unit: 5, base: 100 },
+  { code: 'Z_ABRT',        jp: '流産(Z)',       unit: 5, base: 100 },
+  { code: 'Z_TWIN',        jp: '双子(Z)',       unit: 5, base: 100 },
+  { code: 'Z_RESP',        jp: '呼吸器(Z)',     unit: 5, base: 100 },
+  { code: 'Z_CYST',        jp: '嚢腫(Z)',       unit: 5, base: 100 }
+];
+
+// 遺伝疾患（保有しているものだけバッジ表示）
+const GENETIC_DISORDER_TRAITS = [
+  { code: 'HH1',        jp: 'HH1（ホルスタイン半数体性致死1）' },
+  { code: 'HH2',        jp: 'HH2（ホルスタイン半数体性致死2）' },
+  { code: 'HH3',        jp: 'HH3（ホルスタイン半数体性致死3）' },
+  { code: 'HH4',        jp: 'HH4（ホルスタイン半数体性致死4）' },
+  { code: 'HH5',        jp: 'HH5（ホルスタイン半数体性致死5）' },
+  { code: 'HH6',        jp: 'HH6（ホルスタイン半数体性致死6）' },
+  { code: 'BLAD',       jp: 'BLAD（白血球接着不全症）' },
+  { code: '軟骨異形成', jp: '軟骨異形成' },
+  { code: 'シトルリン血症', jp: 'シトルリン血症' },
+  { code: 'DUMPS',      jp: 'DUMPS（ピリミジン合成酵素欠損）' },
+  { code: 'CVM',        jp: 'CVM（脊椎形成異常）' }
+];
+
+// 全形質コード（自動マッピング探索対象）
+const ALL_TRAIT_GROUPS = [INDEX_TRAITS, BODY_TRAITS, UDDER_TRAITS, MILK_TRAITS, DISEASE_TRAITS, GENETIC_DISORDER_TRAITS];
+
+/* =====================================================================
+   状態
+   ===================================================================== */
+let allData = [];
+let currentView = 'scatter';
+let selectedIndexTrait = 'NM$';     // 群全体ビューのY軸
+let selectedPrimaryTraits = ['NM$']; // 個体一覧の総合指数計算に使う形質
+let sortMode = 'index_desc';
+let scatterChart = null;
+let modalCharts = [];
+let colMap = {};
+
+/* =====================================================================
+   ユーティリティ
+   ===================================================================== */
+function extractEar(val) {
+  const s = String(val).replace(/\D/g, '');
+  return s.length >= 9 ? s.slice(5, 9) : (s.slice(-4) || s);
+}
+
+function parseDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val;
+  if (typeof val === 'number') {
+    const d = XLSX.SSF.parse_date_code(val);
+    if (d) return new Date(d.y, d.m - 1, d.d);
+  }
+  const s = String(val);
+  const m = s.match(/(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  return null;
+}
+
+function findColumn(headers, candidates) {
+  for (const c of candidates) {
+    const found = headers.find(h => h && h.toString().trim() === c);
+    if (found) return found;
+  }
+  return null;
+}
+
+function autoMapCols(headers) {
+  const map = {};
+  map.id = findColumn(headers, META_CANDIDATES.id);
+  map.dob = findColumn(headers, META_CANDIDATES.dob);
+  for (const group of ALL_TRAIT_GROUPS) {
+    for (const t of group) {
+      const found = findColumn(headers, [t.code]);
+      if (found) map[t.code] = found;
+    }
+  }
+  return map;
+}
+
+function allTraitCodes() {
+  return ALL_TRAIT_GROUPS.flat().map(t => t.code);
+}
+
+function processData(rows, mapping) {
+  const codes = allTraitCodes();
+  return rows.map(row => {
+    const idRaw = row[mapping.id];
+    const ear = idRaw ? extractEar(idRaw) : '????';
+    const dob = parseDate(row[mapping.dob]);
+    const obj = { ear, dob, raw: row };
+    for (const code of codes) {
+      const v = row[mapping[code]];
+      obj[code] = (v !== undefined && v !== null && v !== '') ? parseFloat(v) : null;
+      // 遺伝疾患は数値化できない表記（C, F, TC等）の場合も保持
+      if (obj[code] === null || isNaN(obj[code])) {
+        obj['_raw_' + code] = (v !== undefined && v !== null && v !== '') ? String(v) : null;
+      }
+    }
+    return obj;
+  }).filter(r => r.ear);
+}
+
+function zScore(vals) {
+  const valid = vals.filter(v => v !== null && !isNaN(v));
+  if (!valid.length) return vals.map(() => 0);
+  const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+  const std = Math.sqrt(valid.reduce((a, b) => a + (b - mean) ** 2, 0) / valid.length) || 1;
+  return vals.map(v => (v === null || isNaN(v)) ? 0 : (v - mean) / std);
+}
+
+function calcIndex(data, traits) {
+  const zScores = {};
+  for (const t of traits) zScores[t] = zScore(data.map(d => d[t]));
+  return data.map((d, i) => {
+    const scores = traits.map(t => zScores[t][i]);
+    return scores.reduce((a, b) => a + b, 0) / scores.length;
+  });
+}
+
+// 遺伝疾患保有判定：数値が0より大きい、または非数値の有効な表記がある場合に「保有」とみなす
+function isCarrier(d, code) {
+  const v = d[code];
+  if (v !== null && !isNaN(v)) return v > 0;
+  const raw = d['_raw_' + code];
+  if (raw === null || raw === undefined) return false;
+  const s = raw.trim().toUpperCase();
+  if (s === '' || s === 'F' || s === 'FREE' || s === '0' || s === 'NEGATIVE' || s === '-') return false;
+  return true; // C（キャリア）、TC、A1（罹患）等の表記を保有とみなす
+}
+
+function getCarriers(d) {
+  return GENETIC_DISORDER_TRAITS.filter(t => isCarrier(d, t.code));
+}
+
+/* =====================================================================
+   ファイル読み込み
+   ===================================================================== */
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb = XLSX.read(e.target.result, { type: 'array', cellDates: false });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: null });
+    if (!rows.length) return;
+    const headers = Object.keys(rows[0]);
+    const mapping = autoMapCols(headers);
+
+    if (!mapping.id || !mapping.dob) {
+      showMappingUI(headers, mapping, rows);
+      return;
+    }
+    finalizeData(rows, mapping);
+  };
+  reader.readAsArrayBuffer(file);
+  input.value = '';
+}
+
+function showMappingUI(headers, mapping, rows) {
+  const fields = { id: '動物ID', dob: '生年月日' };
+  let html = `<div class="mapping-panel">
+    <h3><i class="ti ti-settings" aria-hidden="true"></i> 列マッピング</h3>
+    <p class="hint">動物IDまたは生年月日の列が自動検出できませんでした。対応する列を選択してください。</p>`;
+  for (const [f, label] of Object.entries(fields)) {
+    const cur = mapping[f] || '';
+    html += `<div class="map-row"><label>${label}</label><select id="map_${f}">
+      <option value="">-- 選択 --</option>
+      ${headers.map(h => `<option value="${h}" ${h === cur ? 'selected' : ''}>${h}</option>`).join('')}
+    </select></div>`;
+  }
+  html += `<button class="confirm-btn" onclick="applyMapping()">確定</button></div>`;
+  document.getElementById('mainContent').innerHTML = html;
+  window._pendingRows = rows;
+  window._pendingHeaders = headers;
+  window._pendingMapping = mapping;
+}
+
+function applyMapping() {
+  const mapping = { ...window._pendingMapping };
+  for (const f of ['id', 'dob']) {
+    const v = document.getElementById(`map_${f}`)?.value;
+    if (v) mapping[f] = v;
+  }
+  finalizeData(window._pendingRows, mapping);
+}
+
+function finalizeData(rows, mapping) {
+  allData = processData(rows, mapping);
+  colMap = mapping;
+  renderView();
+}
+
+/* =====================================================================
+   ビュー切替
+   ===================================================================== */
+function switchView(v) {
+  currentView = v;
+  document.querySelectorAll('.tab').forEach((t, i) =>
+    t.classList.toggle('active', (i === 0 && v === 'scatter') || (i === 1 && v === 'list')));
+  renderView();
+}
+
+function renderView() {
+  if (!allData.length) { renderEmpty(); return; }
+  if (currentView === 'scatter') renderScatter();
+  else renderList();
+}
+
+function renderEmpty() {
+  document.getElementById('mainContent').innerHTML = `
+    <div class="drop-zone" onclick="document.getElementById('fileInput').click()" ondragover="event.preventDefault()" ondrop="handleDrop(event)">
+      <i class="ti ti-file-spreadsheet icon" aria-hidden="true"></i>
+      <p class="main">Excelまたは CSV をドロップ</p>
+      <p class="sub">またはクリックしてファイルを選択</p>
+      <p class="hint">.xlsx / .xls / .csv 対応</p>
+    </div>`;
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  const input = document.getElementById('fileInput');
+  const dt = new DataTransfer();
+  dt.items.add(f);
+  input.files = dt.files;
+  handleFile(input);
+}
+
+/* =====================================================================
+   群全体ビュー（散布図）
+   ===================================================================== */
+function renderScatter() {
+  const options = INDEX_TRAITS.map(t =>
+    `<option value="${t.code}" ${t.code === selectedIndexTrait ? 'selected' : ''}>${t.code}（${t.jp}）</option>`
+  ).join('');
+
+  document.getElementById('mainContent').innerHTML = `
+    <div class="chart-controls">
+      <span class="ctl-label">Y軸：</span>
+      <select class="trait-select" onchange="setIndexTrait(this.value)">${options}</select>
+    </div>
+    <div class="chart-wrap">
+      <div style="position:relative;width:100%;height:380px;">
+        <canvas id="scatterCanvas" role="img" aria-label="牛群の生年月日と${selectedIndexTrait}の散布図"></canvas>
+      </div>
+    </div>`;
+
+  const pts = allData
+    .filter(d => d.dob && d[selectedIndexTrait] !== null && !isNaN(d[selectedIndexTrait]))
+    .map(d => ({ x: d.dob.getTime(), y: d[selectedIndexTrait], ear: d.ear }));
+
+  if (scatterChart) { scatterChart.destroy(); scatterChart = null; }
+  const ctx = document.getElementById('scatterCanvas').getContext('2d');
+  scatterChart = new Chart(ctx, {
+    type: 'scatter',
+    data: {
+      datasets: [{
+        label: selectedIndexTrait,
+        data: pts,
+        backgroundColor: 'rgba(14,165,233,0.7)',
+        pointRadius: 5, pointHoverRadius: 7
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: c => `耳標：${c.raw.ear} / ${selectedIndexTrait}：${c.raw.y > 0 ? '+' : ''}${c.raw.y}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          ticks: {
+            callback: v => { const d = new Date(v); return `${d.getFullYear()}/${d.getMonth() + 1}`; },
+            maxTicksLimit: 8, font: { size: 11 }
+          },
+          grid: { color: 'rgba(0,0,0,.06)' }
+        },
+        y: { grid: { color: 'rgba(0,0,0,.06)' }, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+function setIndexTrait(t) { selectedIndexTrait = t; renderScatter(); }
+
+/* =====================================================================
+   個体一覧
+   ===================================================================== */
+function renderList() {
+  const indices = calcIndex(allData, selectedPrimaryTraits);
+  const sorted = allData.map((d, i) => ({ ...d, idx: indices[i] }));
+  const ranked = [...sorted].sort((a, b) => b.idx - a.idx);
+  const rankMap = new Map(ranked.map((d, i) => [d.ear + (d.dob || ''), i + 1]));
+  const total = sorted.length;
+
+  let data = sorted.map(d => ({ ...d, rank: rankMap.get(d.ear + (d.dob || '')) || 0 }));
+  if (sortMode === 'index_desc') data.sort((a, b) => b.idx - a.idx);
+  else if (sortMode === 'index_asc') data.sort((a, b) => a.idx - b.idx);
+  else if (sortMode === 'dob_desc') data.sort((a, b) => (b.dob || 0) - (a.dob || 0));
+  else data.sort((a, b) => (a.dob || 0) - (b.dob || 0));
+
+  const maxCheck = selectedPrimaryTraits.length >= 3;
+
+  let html = `
+    <div class="index-panel">
+      <h3>総合指数の計算に使う形質を選択（最大3つ）</h3>
+      <div class="checkbox-row">
+        ${PRIMARY_INDEX_TRAITS.map(code => {
+          const checked = selectedPrimaryTraits.includes(code);
+          const dis = !checked && maxCheck;
+          return `<label class="cb-label"><input type="checkbox" ${checked ? 'checked' : ''} ${dis ? 'disabled' : ''}
+            onchange="togglePrimaryTrait('${code}',this.checked)">${code}</label>`;
+        }).join('')}
+      </div>
+    </div>
+    <div class="sort-row">
+      <label>並べ替え：</label>
+      <select onchange="setSortMode(this.value)">
+        <option value="index_desc" ${sortMode === 'index_desc' ? 'selected' : ''}>総合指数（高い順）</option>
+        <option value="index_asc" ${sortMode === 'index_asc' ? 'selected' : ''}>総合指数（低い順）</option>
+        <option value="dob_desc" ${sortMode === 'dob_desc' ? 'selected' : ''}>生年月日（新しい順）</option>
+        <option value="dob_asc" ${sortMode === 'dob_asc' ? 'selected' : ''}>生年月日（古い順）</option>
+      </select>
+    </div>
+    <div class="card-grid">`;
+
+  for (const d of data) {
+    const idxStr = d.idx.toFixed(1);
+    const badgeCls = d.idx > 0.5 ? 'badge-good' : d.idx < -0.5 ? 'badge-bad' : 'badge-mid';
+    const dobStr = d.dob ? `${d.dob.getFullYear()}/${String(d.dob.getMonth() + 1).padStart(2, '0')}/${String(d.dob.getDate()).padStart(2, '0')}` : '—';
+    const scores = selectedPrimaryTraits.map(t => d[t] !== null && !isNaN(d[t]) ? `${t}: ${d[t] > 0 ? '+' : ''}${d[t]}` : '').filter(Boolean).join(' ');
+    const carriers = getCarriers(d);
+    const carrierBadges = carriers.length
+      ? `<div class="card-carriers">${carriers.map(c => `<span class="badge badge-carrier">${c.code}</span>`).join('')}</div>`
+      : '';
+
+    html += `<div class="animal-card" onclick='openModal(${JSON.stringify({ ear: d.ear, dobStr, rank: d.rank, total, idx: d.idx, traits: selectedPrimaryTraits, d })})'>
+      <div class="card-ear">🐄 ${d.ear}</div>
+      <div class="card-dob">${dobStr}</div>
+      <div><span class="badge ${badgeCls}">総合指数 ${idxStr}</span></div>
+      <div class="card-rank">${d.rank}位 / ${total}頭</div>
+      <div class="card-scores">${scores}</div>
+      ${carrierBadges}
+    </div>`;
+  }
+  html += `</div>`;
+  document.getElementById('mainContent').innerHTML = html;
+}
+
+function togglePrimaryTrait(code, checked) {
+  if (checked) { if (selectedPrimaryTraits.length < 3) selectedPrimaryTraits.push(code); }
+  else selectedPrimaryTraits = selectedPrimaryTraits.filter(x => x !== code);
+  if (!selectedPrimaryTraits.length) selectedPrimaryTraits = ['NM$'];
+  renderList();
+}
+function setSortMode(v) { sortMode = v; renderList(); }
+
+/* =====================================================================
+   個体詳細モーダル
+   ===================================================================== */
+function openModal(payload) {
+  const { ear, dobStr, rank, total, idx, traits, d } = payload;
+  modalCharts.forEach(c => c && c.destroy());
+  modalCharts = [];
+
+  const scores = traits.map(t => `${t}: ${d[t] !== null && !isNaN(d[t]) ? (d[t] > 0 ? '+' : '') + d[t] : '—'}`).join('　');
+  const carriers = getCarriers(d);
+  const carrierHtml = carriers.length
+    ? carriers.map(c => `<span class="badge badge-carrier">${c.jp}</span>`).join('')
+    : `<span class="genetic-empty">保有する遺伝形質は検出されませんでした</span>`;
+
+  const sections = [
+    { id: 'bodyChart',    title: '体型形質', traits: BODY_TRAITS,    colorMode: 'warn' },
+    { id: 'udderChart',   title: '乳器形質', traits: UDDER_TRAITS,   colorMode: 'warn' },
+    { id: 'milkChart',    title: '産乳形質', traits: MILK_TRAITS,    colorMode: 'neutral' },
+    { id: 'diseaseChart', title: '疾病（罹患リスク指数）', traits: DISEASE_TRAITS, colorMode: 'neutral' }
+  ];
+
+  const sectionsHtml = sections.map(s => {
+    const available = s.traits.filter(t => d[t.code] !== null && !isNaN(d[t.code]));
+    if (!available.length) {
+      return `<div class="modal-section"><h3>${s.title}</h3><p class="empty-trait-note">該当データがありません</p></div>`;
+    }
+    return `<div class="modal-section">
+      <h3>${s.title}</h3>
+      <div style="position:relative;width:100%;height:${available.length * 38 + 40}px">
+        <canvas id="${s.id}" role="img" aria-label="${s.title}横棒グラフ"></canvas>
+      </div>
+    </div>`;
+  }).join('');
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.id = 'modalOverlay';
+  overlay.onclick = e => { if (e.target === overlay) closeModal(); };
+
+  overlay.innerHTML = `
+    <div class="modal">
+      <div class="modal-header">
+        <h2>🐄 耳標 ${ear}</h2>
+        <div class="modal-meta">${dobStr}　|　総合指数 ${parseFloat(idx).toFixed(1)}　|　${rank}位 / ${total}頭</div>
+        <div class="modal-meta" style="margin-top:4px;">${scores}</div>
+      </div>
+      ${sectionsHtml}
+      <div class="genetic-section">
+        <h3><i class="ti ti-dna" aria-hidden="true"></i> 保有する遺伝形質</h3>
+        ${carrierHtml}
+      </div>
+      <button class="close-btn" onclick="closeModal()">閉じる</button>
+    </div>`;
+
+  document.body.appendChild(overlay);
+
+  setTimeout(() => {
+    sections.forEach(s => {
+      const available = s.traits.filter(t => d[t.code] !== null && !isNaN(d[t.code]));
+      if (available.length) renderBarChart(s.id, available, d, s.colorMode);
+    });
+  }, 50);
+}
+
+function renderBarChart(id, traits, d, colorMode) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+
+  const hasUnitBase = traits[0].unit !== undefined;
+  const vals = traits.map(t => parseFloat(d[t.code]));
+  const labels = traits.map(t => t.jp);
+
+  let min, max, tickStep, displayVals, colors;
+
+  if (hasUnitBase) {
+    // 産乳・疾病：各形質ごとに基準値・目盛幅が異なるため、目盛数（±3目盛分）の相対値に変換して表示
+    displayVals = traits.map((t, i) => (vals[i] - t.base) / t.unit);
+    min = -3; max = 3;
+    colors = displayVals.map(() => '#94A3B8'); // グレー統一
+  } else {
+    // 体型・乳器：固定レンジ -3〜+3、基準0、±1以上で赤
+    displayVals = vals;
+    min = -3; max = 3;
+    colors = displayVals.map(v => Math.abs(v) >= 1 ? '#EF4444' : '#94A3B8');
+  }
+  if (colorMode === 'neutral') colors = displayVals.map(() => '#94A3B8');
+
+  const chart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        data: displayVals,
+        backgroundColor: colors,
+        borderRadius: 3,
+        barThickness: 18
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: c => {
+              const actual = vals[c.dataIndex];
+              return hasUnitBase ? `実測値：${actual}` : `${actual > 0 ? '+' : ''}${actual}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          min, max,
+          grid: { color: 'rgba(0,0,0,.07)' },
+          ticks: {
+            font: { size: 11 },
+            stepSize: 1,
+            callback: v => v > 0 ? `+${v}` : v
+          }
+        },
+        y: { ticks: { font: { size: 11 }, color: '#64748B' }, grid: { display: false } }
+      }
+    }
+  });
+  modalCharts.push(chart);
+}
+
+function closeModal() {
+  modalCharts.forEach(c => c && c.destroy());
+  modalCharts = [];
+  const el = document.getElementById('modalOverlay');
+  if (el) el.remove();
+}
+
+renderEmpty();
+</script>
+</body>
+</html>
