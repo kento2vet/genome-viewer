@@ -170,6 +170,9 @@
       <button class="import-btn" onclick="document.getElementById('fileInput').click()">
         <i class="ti ti-upload" aria-hidden="true"></i> インポート
       </button>
+      <button class="import-btn" id="exportBtn" style="background:var(--text-primary);display:none;" onclick="exportFarmFile()">
+        <i class="ti ti-download" aria-hidden="true"></i> 農場用ファイルを書き出す
+      </button>
       <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(this)">
     </div>
   </div>
@@ -179,6 +182,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
+/* =====================================================================
+   埋め込みデータ（書き出し時にこの行が実データに置き換わる）
+   通常のテンプレートファイルでは null のまま（インポート画面が表示される）
+   ===================================================================== */
+const EMBEDDED_DATA = null; /* __EMBEDDED_DATA__ */
+const EMBEDDED_FARM_NAME = null; /* __EMBEDDED_FARM_NAME__ */
+
 /* =====================================================================
    形質定義（ゲノム説明.xlsx の内容に基づく）
    ===================================================================== */
@@ -456,6 +466,7 @@ function applyMapping() {
 function finalizeData(rows, mapping) {
   allData = processData(rows, mapping);
   colMap = mapping;
+  document.getElementById('exportBtn').style.display = 'flex';
   renderView();
 }
 
@@ -765,8 +776,72 @@ function closeModal() {
   const el = document.getElementById('modalOverlay');
   if (el) el.remove();
 }
- 
-renderEmpty();
+
+/* =====================================================================
+   農場用ファイルの書き出し／読み込み
+   ===================================================================== */
+
+// dobをシリアライズ可能な形式に変換してエクスポート用データを作る
+function buildExportPayload() {
+  return allData.map(d => {
+    const copy = { ...d };
+    copy.dob = d.dob ? d.dob.toISOString() : null;
+    delete copy.raw; // 元の行データは不要なので除外
+    return copy;
+  });
+}
+
+function exportFarmFile() {
+  const farmName = prompt('農場名を入力してください（ファイル名に使用されます）', '');
+  if (farmName === null) return; // キャンセル
+
+  const payload = buildExportPayload();
+  const jsonStr = JSON.stringify(payload);
+  const farmNameEscaped = JSON.stringify(farmName || '');
+
+  // 現在のHTML全体を取得し、埋め込みプレースホルダーを実データに置換
+  const docHtml = document.documentElement.outerHTML;
+  const newHtml = '<!DOCTYPE html>\n' + docHtml
+    .replace(
+      /const EMBEDDED_DATA = null; \/\* __EMBEDDED_DATA__ \*\//,
+      `const EMBEDDED_DATA = ${jsonStr};`
+    )
+    .replace(
+      /const EMBEDDED_FARM_NAME = null; \/\* __EMBEDDED_FARM_NAME__ \*\//,
+      `const EMBEDDED_FARM_NAME = ${farmNameEscaped};`
+    );
+
+  const blob = new Blob([newHtml], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeName = (farmName || 'farm').replace(/[\\/:*?"<>|]/g, '_');
+  a.href = url;
+  a.download = `genome_viewer_${safeName}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// 埋め込みデータがある場合、ページ読み込み時に自動復元
+function loadEmbeddedDataIfPresent() {
+  if (!EMBEDDED_DATA) return false;
+  allData = EMBEDDED_DATA.map(d => ({
+    ...d,
+    dob: d.dob ? new Date(d.dob) : null
+  }));
+  document.getElementById('exportBtn').style.display = 'flex';
+  if (EMBEDDED_FARM_NAME) {
+    const h1 = document.querySelector('.header h1');
+    if (h1) h1.innerHTML = `<i class="ti ti-dna" aria-hidden="true"></i> ゲノム検査ビューア（${EMBEDDED_FARM_NAME}）`;
+  }
+  renderView();
+  return true;
+}
+
+if (!loadEmbeddedDataIfPresent()) {
+  renderEmpty();
+}
 </script>
 </body>
 </html>
