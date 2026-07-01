@@ -146,6 +146,11 @@
   }
   .confirm-btn:hover { background: var(--accent-dark); }
   .empty-trait-note { font-size: 12px; color: var(--text-secondary); padding: 10px 0; }
+  .repro-section { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .repro-item { display: flex; align-items: center; gap: 10px; background: var(--bg-secondary); border-radius: var(--radius-md); padding: 8px 12px; }
+  .repro-label { font-size: 12px; color: var(--text-secondary); flex: 1; }
+  .repro-val { font-size: 15px; font-weight: 700; color: var(--text-primary); min-width: 48px; text-align: right; }
+  .repro-rank { font-size: 11px; color: var(--text-secondary); min-width: 70px; text-align: right; }
   @media (max-width: 600px) {
     .header { padding: 12px 16px; }
     .header h1 { font-size: 15px; }
@@ -298,8 +303,15 @@ const GENETIC_DISORDER_TRAITS = [
   { code: 'CVM',        jp: 'CVM（脊椎形成異常）' }
 ];
 
+// 繁殖形質（モーダルヘッダーに値＋牛群内順位を表示）
+const REPRO_TRAITS = [
+  { code: 'DPR', jp: '娘牛妊娠率' },
+  { code: 'CCR', jp: '経産牛受胎率' },
+  { code: 'HCR', jp: '育成牛受胎率' }
+];
+
 // 全形質コード（自動マッピング探索対象）
-const ALL_TRAIT_GROUPS = [INDEX_TRAITS, BODY_TRAITS, UDDER_TRAITS, MILK_TRAITS, DISEASE_TRAITS, GENETIC_DISORDER_TRAITS];
+const ALL_TRAIT_GROUPS = [INDEX_TRAITS, BODY_TRAITS, UDDER_TRAITS, MILK_TRAITS, DISEASE_TRAITS, GENETIC_DISORDER_TRAITS, REPRO_TRAITS];
 
 /* =====================================================================
    状態
@@ -644,12 +656,36 @@ function setSortMode(v) { sortMode = v; renderList(); }
 /* =====================================================================
    個体詳細モーダル
    ===================================================================== */
+function calcReproRanks(code) {
+  // 値がある個体を高い順にソートしてランクを返すMap（耳標+dob をキーに）
+  const valid = allData
+    .filter(d => d[code] !== null && !isNaN(d[code]))
+    .sort((a, b) => b[code] - a[code]);
+  const map = new Map();
+  valid.forEach((d, i) => map.set(d.ear + (d.dob || ''), i + 1));
+  return { map, total: valid.length };
+}
+
 function openModal(payload) {
   const { ear, dobStr, rank, total, idx, traits, d } = payload;
   modalCharts.forEach(c => c && c.destroy());
   modalCharts = [];
 
   const scores = traits.map(t => `${t}: ${d[t] !== null && !isNaN(d[t]) ? (d[t] > 0 ? '+' : '') + d[t] : '—'}`).join('　');
+
+  // 繁殖形質（DPR・CCR・HCR）の値と牛群内順位を計算
+  const reproHtml = REPRO_TRAITS.map(t => {
+    const val = d[t.code];
+    if (val === null || isNaN(val)) return '';
+    const { map, total: reproTotal } = calcReproRanks(t.code);
+    const reproRank = map.get(d.ear + (d.dob || '')) || '—';
+    return `<div class="repro-item">
+      <span class="repro-label">${t.jp}（${t.code}）</span>
+      <span class="repro-val">${val > 0 ? '+' : ''}${val}</span>
+      <span class="repro-rank">${reproRank}位 / ${reproTotal}頭</span>
+    </div>`;
+  }).filter(Boolean).join('');
+
   const carriers = getCarriers(d);
   const carrierHtml = carriers.length
     ? carriers.map(c => `<span class="badge badge-carrier">${c.jp}</span>`).join('')
@@ -686,6 +722,7 @@ function openModal(payload) {
         <h2>🐄 耳標 ${ear}</h2>
         <div class="modal-meta">${dobStr}　|　総合指数 ${parseFloat(idx).toFixed(1)}　|　${rank}位 / ${total}頭</div>
         <div class="modal-meta" style="margin-top:4px;">${scores}</div>
+        ${reproHtml ? `<div class="repro-section">${reproHtml}</div>` : ''}
       </div>
       ${sectionsHtml}
       <div class="genetic-section">
