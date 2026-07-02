@@ -657,12 +657,12 @@ function setSortMode(v) { sortMode = v; renderList(); }
    個体詳細モーダル
    ===================================================================== */
 function calcReproRanks(code) {
-  // 値がある個体を高い順にソートしてランクを返すMap（耳標+dob をキーに）
+  // 値がある個体を高い順にソートしてランクを返すMap（耳標をキーに）
   const valid = allData
     .filter(d => d[code] !== null && !isNaN(d[code]))
     .sort((a, b) => b[code] - a[code]);
   const map = new Map();
-  valid.forEach((d, i) => map.set(d.ear + (d.dob || ''), i + 1));
+  valid.forEach((d, i) => map.set(d.ear, i + 1));
   return { map, total: valid.length };
 }
 
@@ -678,7 +678,7 @@ function openModal(payload) {
     const val = d[t.code];
     if (val === null || isNaN(val)) return '';
     const { map, total: reproTotal } = calcReproRanks(t.code);
-    const reproRank = map.get(d.ear + (d.dob || '')) || '—';
+    const reproRank = map.get(d.ear) || '—';
     return `<div class="repro-item">
       <span class="repro-label">${t.jp}（${t.code}）</span>
       <span class="repro-val">${val > 0 ? '+' : ''}${val}</span>
