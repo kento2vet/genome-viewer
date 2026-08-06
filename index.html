@@ -108,6 +108,22 @@
   .card-rank { font-size: 11px; color: var(--text-secondary); margin-bottom: 8px; }
   .card-scores { font-size: 11px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 6px; }
   .card-carriers { margin-top: 4px; }
+  .border-panel { background: var(--bg-card); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .border-panel h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 10px; }
+  .slider-row { display: flex; align-items: center; gap: 12px; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--good); height: 4px; }
+  .slider-pct { font-size: 22px; font-weight: 700; color: var(--good); min-width: 52px; }
+  .slider-count { font-size: 13px; color: var(--text-secondary); }
+  .group-header { display: flex; align-items: center; gap: 10px; margin: 20px 0 12px; }
+  .group-header h4 { font-size: 14px; font-weight: 600; }
+  .group-header .group-badge { padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+  .group-keep .group-badge { background: #DCFCE7; color: #15803D; }
+  .group-cull .group-badge { background: #F1F5F9; color: #64748B; }
+  .group-divider { flex: 1; height: 1px; background: var(--border-tertiary); }
+  .animal-card.keep { border-color: var(--good); }
+  .animal-card.keep .card-ear { color: #15803D; }
+  .keep-mark { font-size: 11px; font-weight: 600; color: #15803D; margin-bottom: 4px; }
+  .animal-card.cull { opacity: 0.55; }
   .modal-overlay {
     position: fixed; inset: 0; background: rgba(15,23,42,.45); display: flex;
     align-items: center; justify-content: center; z-index: 999; padding: 16px;
@@ -146,6 +162,19 @@
   }
   .confirm-btn:hover { background: var(--accent-dark); }
   .empty-trait-note { font-size: 12px; color: var(--text-secondary); padding: 10px 0; }
+  .border-panel { background: var(--bg-card); border: 1px solid var(--border-tertiary); border-radius: var(--radius-lg); padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .border-panel h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 12px; }
+  .slider-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .slider-row input[type=range] { flex: 1; min-width: 120px; accent-color: var(--good); height: 6px; cursor: pointer; }
+  .slider-pct { font-size: 22px; font-weight: 700; color: var(--good); min-width: 54px; }
+  .slider-count { font-size: 13px; color: var(--text-secondary); }
+  .group-label { font-size: 13px; font-weight: 600; padding: 8px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .group-label.keep { color: var(--good); }
+  .group-label.drop { color: var(--text-secondary); margin-top: 20px; }
+  .group-divider { border: none; border-top: 2px dashed var(--border-secondary); margin: 8px 0 18px; }
+  .animal-card.keep { border-color: var(--good); box-shadow: 0 0 0 1px var(--good); }
+  .animal-card.drop { opacity: 0.45; }
+  .keep-badge { display: inline-block; font-size: 10px; font-weight: 700; color: #fff; background: var(--good); border-radius: 4px; padding: 2px 7px; margin-bottom: 6px; letter-spacing: .04em; }
   .repro-section { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
   .repro-item { display: flex; align-items: center; gap: 10px; background: var(--bg-secondary); border-radius: var(--radius-md); padding: 8px 12px; }
   .repro-label { font-size: 12px; color: var(--text-secondary); flex: 1; }
@@ -321,9 +350,11 @@ let currentView = 'scatter';
 let selectedIndexTrait = 'NM$';     // 群全体ビューのY軸
 let selectedPrimaryTraits = ['NM$']; // 個体一覧の総合指数計算に使う形質
 let sortMode = 'index_desc';
+
 let scatterChart = null;
 let modalCharts = [];
 let colMap = {};
+let borderPct = 30; // ボーダーライン（上位％）
 
 /* =====================================================================
    ユーティリティ
@@ -584,19 +615,48 @@ function setIndexTrait(t) { selectedIndexTrait = t; renderScatter(); }
 /* =====================================================================
    個体一覧
    ===================================================================== */
+function buildCardHtml(d, total, isKeep) {
+  const idxStr = d.idx.toFixed(1);
+  const badgeCls = d.idx > 0.5 ? 'badge-good' : d.idx < -0.5 ? 'badge-bad' : 'badge-mid';
+  const dobStr = d.dob ? `${d.dob.getFullYear()}/${String(d.dob.getMonth() + 1).padStart(2, '0')}/${String(d.dob.getDate()).padStart(2, '0')}` : '—';
+  const scores = selectedPrimaryTraits.map(t => d[t] !== null && !isNaN(d[t]) ? `${t}: ${d[t] > 0 ? '+' : ''}${d[t]}` : '').filter(Boolean).join(' ');
+  const carriers = getCarriers(d);
+  const carrierBadges = carriers.length
+    ? `<div class="card-carriers">${carriers.map(c => `<span class="badge badge-carrier">${c.code}</span>`).join('')}</div>`
+    : '';
+  const keepMark = isKeep ? `<div class="keep-mark">✓ 後継牛候補</div>` : '';
+  const cardCls = isKeep ? 'animal-card keep' : 'animal-card cull';
+
+  return `<div class="${cardCls}" onclick='openModal(${JSON.stringify({ ear: d.ear, dobStr, rank: d.rank, total, idx: d.idx, traits: selectedPrimaryTraits, d })})'>
+    ${keepMark}
+    <div class="card-ear">🐄 ${d.ear}</div>
+    <div class="card-dob">${dobStr}</div>
+    <div><span class="badge ${badgeCls}">総合指数 ${idxStr}</span></div>
+    <div class="card-rank">${d.rank}位 / ${total}頭</div>
+    <div class="card-scores">${scores}</div>
+    ${carrierBadges}
+  </div>`;
+}
+
 function renderList() {
   const indices = calcIndex(allData, selectedPrimaryTraits);
   const sorted = allData.map((d, i) => ({ ...d, idx: indices[i] }));
   const ranked = [...sorted].sort((a, b) => b.idx - a.idx);
-  const rankMap = new Map(ranked.map((d, i) => [d.ear + (d.dob || ''), i + 1]));
+  const rankMap = new Map(ranked.map((d, i) => [d.ear + (d.dob ? d.dob.toISOString() : ''), i + 1]));
   const total = sorted.length;
 
-  let data = sorted.map(d => ({ ...d, rank: rankMap.get(d.ear + (d.dob || '')) || 0 }));
+  // ボーダーライン：上位borderPct%のしきい値インデックスを計算
+  const keepCount = Math.max(1, Math.round(total * borderPct / 100));
+  const borderIdxValue = ranked[keepCount - 1]?.idx ?? -Infinity;
+
+  let data = sorted.map(d => ({ ...d, rank: rankMap.get(d.ear + (d.dob ? d.dob.toISOString() : '')) || 0 }));
   if (sortMode === 'index_desc') data.sort((a, b) => b.idx - a.idx);
   else if (sortMode === 'index_asc') data.sort((a, b) => a.idx - b.idx);
   else if (sortMode === 'dob_desc') data.sort((a, b) => (b.dob || 0) - (a.dob || 0));
   else data.sort((a, b) => (a.dob || 0) - (b.dob || 0));
 
+  const keepData = data.filter(d => d.rank <= keepCount);
+  const cullData = data.filter(d => d.rank > keepCount);
   const maxCheck = selectedPrimaryTraits.length >= 3;
 
   let html = `
@@ -611,6 +671,16 @@ function renderList() {
         }).join('')}
       </div>
     </div>
+
+    <div class="border-panel">
+      <h3>後継牛ボーダーライン</h3>
+      <div class="slider-row">
+        <span class="slider-pct" id="borderPctLabel">${borderPct}%</span>
+        <input type="range" min="1" max="99" value="${borderPct}" oninput="updateBorderPct(this.value)">
+        <span class="slider-count" id="borderCountLabel">上位 ${keepCount}頭 / ${total}頭中</span>
+      </div>
+    </div>
+
     <div class="sort-row">
       <label>並べ替え：</label>
       <select onchange="setSortMode(this.value)">
@@ -620,29 +690,29 @@ function renderList() {
         <option value="dob_asc" ${sortMode === 'dob_asc' ? 'selected' : ''}>生年月日（古い順）</option>
       </select>
     </div>
-    <div class="card-grid">`;
 
-  for (const d of data) {
-    const idxStr = d.idx.toFixed(1);
-    const badgeCls = d.idx > 0.5 ? 'badge-good' : d.idx < -0.5 ? 'badge-bad' : 'badge-mid';
-    const dobStr = d.dob ? `${d.dob.getFullYear()}/${String(d.dob.getMonth() + 1).padStart(2, '0')}/${String(d.dob.getDate()).padStart(2, '0')}` : '—';
-    const scores = selectedPrimaryTraits.map(t => d[t] !== null && !isNaN(d[t]) ? `${t}: ${d[t] > 0 ? '+' : ''}${d[t]}` : '').filter(Boolean).join(' ');
-    const carriers = getCarriers(d);
-    const carrierBadges = carriers.length
-      ? `<div class="card-carriers">${carriers.map(c => `<span class="badge badge-carrier">${c.code}</span>`).join('')}</div>`
-      : '';
+    <div class="group-header group-keep">
+      <h4>✓ 後継牛候補</h4>
+      <span class="group-badge">上位 ${borderPct}% / ${keepCount}頭</span>
+      <div class="group-divider"></div>
+    </div>
+    <div class="card-grid">${keepData.map(d => buildCardHtml(d, total, true)).join('')}</div>
 
-    html += `<div class="animal-card" onclick='openModal(${JSON.stringify({ ear: d.ear, dobStr, rank: d.rank, total, idx: d.idx, traits: selectedPrimaryTraits, d })})'>
-      <div class="card-ear">🐄 ${d.ear}</div>
-      <div class="card-dob">${dobStr}</div>
-      <div><span class="badge ${badgeCls}">総合指数 ${idxStr}</span></div>
-      <div class="card-rank">${d.rank}位 / ${total}頭</div>
-      <div class="card-scores">${scores}</div>
-      ${carrierBadges}
-    </div>`;
-  }
-  html += `</div>`;
+    <div class="group-header group-cull">
+      <h4>候補外</h4>
+      <span class="group-badge">${cullData.length}頭</span>
+      <div class="group-divider"></div>
+    </div>
+    <div class="card-grid">${cullData.map(d => buildCardHtml(d, total, false)).join('')}</div>
+  `;
+
   document.getElementById('mainContent').innerHTML = html;
+}
+
+function updateBorderPct(val) {
+  borderPct = parseInt(val);
+  // UIだけ差し替え（ページ全体を再レンダリングせずスライダーを滑らかに保つ）
+  renderList();
 }
 
 function togglePrimaryTrait(code, checked) {
